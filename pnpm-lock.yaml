@@ -3112,6 +3112,15 @@ importers:
         specifier: 5.8.3
         version: 5.8.3
 
+  tools/check-cycles:
+    devDependencies:
+      tsx:
+        specifier: 4.19.2
+        version: 4.19.2
+      typescript:
+        specifier: 5.8.3
+        version: 5.8.3
+
   tools/generate-llms-txt:
     devDependencies:
       tsx:
