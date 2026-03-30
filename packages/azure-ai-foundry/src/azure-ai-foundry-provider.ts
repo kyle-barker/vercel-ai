@@ -15,17 +15,17 @@ export interface AzureAIFoundryProvider {
    * @param modelId - The agent name to use (defaults to the provider's agentName).
    * @returns A LanguageModelV4 instance.
    */
-  (modelId?: string): LanguageModelV4;
+  (modelId?: string, agentVersion?: string): LanguageModelV4;
 
   /**
    * Creates an Azure AI Foundry language model backed by a Foundry agent.
    */
-  languageModel(modelId?: string): LanguageModelV4;
+  languageModel(modelId?: string, agentVersion?: string): LanguageModelV4;
 
   /**
    * Alias for `languageModel`.
    */
-  chat(modelId?: string): LanguageModelV4;
+  chat(modelId?: string, agentVersion?: string): LanguageModelV4;
 }
 
 export interface AzureAIFoundryProviderSettings {
@@ -61,35 +61,34 @@ export function createAzureAIFoundry(
 ): AzureAIFoundryProvider {
   // Lazy-initialize the AIProjectClient to defer the import
   // of @azure/ai-projects and @azure/identity to runtime.
-  let projectClient: any;
+  let projectClientPromise: Promise<any> | undefined;
 
-  const getProjectClient = () => {
-    if (projectClient != null) {
-      return projectClient;
+  const getProjectClient = async (): Promise<any> => {
+    if (projectClientPromise != null) {
+      return projectClientPromise;
     }
 
-    // Dynamic require is avoided; we expect the caller to have
-    // @azure/ai-projects and @azure/identity installed as peer deps.
-    // The client is constructed from the credential passed in settings.
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { AIProjectClient } = require('@azure/ai-projects');
-      const credential = options.credential ?? getDefaultCredential();
-      projectClient = new AIProjectClient(options.projectEndpoint, credential);
-      return projectClient;
-    } catch (error) {
-      throw new Error(
-        'Failed to create AIProjectClient. Ensure @azure/ai-projects and ' +
-          '@azure/identity are installed as dependencies. ' +
-          `Original error: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    projectClientPromise = (async () => {
+      try {
+        const { AIProjectClient } = await import('@azure/ai-projects');
+        const credential = options.credential ?? (await getDefaultCredential());
+        return new AIProjectClient(options.projectEndpoint, credential);
+      } catch (error) {
+        projectClientPromise = undefined;
+        throw new Error(
+          'Failed to create AIProjectClient. Ensure @azure/ai-projects and ' +
+            '@azure/identity are installed as dependencies. ' +
+            `Original error: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    })();
+
+    return projectClientPromise;
   };
 
-  const getDefaultCredential = () => {
+  const getDefaultCredential = async () => {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { DefaultAzureCredential } = require('@azure/identity');
+      const { DefaultAzureCredential } = await import('@azure/identity');
       return new DefaultAzureCredential();
     } catch (error) {
       throw new Error(
@@ -100,7 +99,7 @@ export function createAzureAIFoundry(
     }
   };
 
-  const createLanguageModel = (modelId?: string) => {
+  const createLanguageModel = (modelId?: string, agentVersion?: string) => {
     const agentName = modelId ?? options.agentName;
     if (!agentName) {
       throw new NoSuchModelError({
@@ -112,20 +111,20 @@ export function createAzureAIFoundry(
     const config: AzureAIFoundryLanguageModelConfig = {
       provider: 'azure-ai-foundry.language-model',
       agentName,
-      agentVersion: options.agentVersion,
-      projectClient: getProjectClient(),
+      agentVersion: agentVersion ?? options.agentVersion,
+      getProjectClient,
     };
 
     return new AzureAIFoundryLanguageModel(agentName, config);
   };
 
-  const provider = function (modelId?: string) {
+  const provider = function (modelId?: string, agentVersion?: string) {
     if (new.target) {
       throw new Error(
         'The Azure AI Foundry model function cannot be called with the new keyword.',
       );
     }
-    return createLanguageModel(modelId);
+    return createLanguageModel(modelId, agentVersion);
   };
 
   provider.languageModel = createLanguageModel;

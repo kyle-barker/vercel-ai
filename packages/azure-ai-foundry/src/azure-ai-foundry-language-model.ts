@@ -21,10 +21,10 @@ export interface AzureAIFoundryLanguageModelConfig {
   agentName: string;
   agentVersion?: string;
   /**
-   * The AIProjectClient from @azure/ai-projects.
+   * Async function that returns the AIProjectClient from @azure/ai-projects.
    * Typed as `any` to avoid a hard compile-time dependency on @azure/ai-projects.
    */
-  projectClient: any;
+  getProjectClient: () => Promise<any>;
 }
 
 const providerOptionsName = 'azure-ai-foundry';
@@ -67,7 +67,8 @@ export class AzureAIFoundryLanguageModel implements LanguageModelV4 {
     const warnings: Array<SharedV4Warning> = [];
     const conversationItems = convertToFoundryMessages(options.prompt);
 
-    const openAIClient = this.config.projectClient.getOpenAIClient();
+    const projectClient = await this.config.getProjectClient();
+    const openAIClient = projectClient.getOpenAIClient();
     const agentRef = this.getAgentReference(providerOptions);
 
     let conversationId = providerOptions?.conversationId;
@@ -155,7 +156,8 @@ export class AzureAIFoundryLanguageModel implements LanguageModelV4 {
     const warnings: Array<SharedV4Warning> = [];
     const conversationItems = convertToFoundryMessages(options.prompt);
 
-    const openAIClient = this.config.projectClient.getOpenAIClient();
+    const projectClient = await this.config.getProjectClient();
+    const openAIClient = projectClient.getOpenAIClient();
     const agentRef = this.getAgentReference(providerOptions);
 
     let conversationId = providerOptions?.conversationId;
